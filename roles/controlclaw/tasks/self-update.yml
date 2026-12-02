@@ -71,6 +71,10 @@
       # the rest of the play writing this box's identity onto the plain disk.
       DISK_ENCRYPTION={{ 'true' if disk_encryption | default(false) | bool else 'false' }}
       LUKS_RECOVERY_PUBKEY={{ luks_recovery_pubkey | default('') }}
+      # The account the box's certificates are registered with. A self-hosted console passes its
+      # own; without this line a re-run would put the default (ours) back. Quoted: this file is
+      # sourced by a root shell script.
+      CADDY_ACME_EMAIL={{ caddy_acme_email | default('') | quote }}
       {% if box_role == 'mitm' %}
       ORG_ID={{ org_id | default('') }}
       CONTROLCLAW_URL={{ controlclaw_url | default('') }}

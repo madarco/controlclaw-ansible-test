@@ -248,6 +248,7 @@ vars=$(BOX_ROLE="$ROLE" VM_ID="$VM_ID" VM_HOSTNAME="$VM_HOSTNAME" PROXY_IP="${PR
   ANSIBLE_REPO="$ANSIBLE_REPO" ANSIBLE_BRANCH="${ANSIBLE_BRANCH:-main}" ALLOW_UNVERIFIED="${ALLOW_UNVERIFIED:-false}" \
   SSH_DEBUG="${SSH_DEBUG:-false}" \
   DISK_ENCRYPTION="${DISK_ENCRYPTION:-false}" LUKS_RECOVERY_PUBKEY="${LUKS_RECOVERY_PUBKEY:-}" \
+  CADDY_ACME_EMAIL="${CADDY_ACME_EMAIL:-}" \
   SAAS_PUB="$(read_pem saas_public_key.pem)" \
   CONFIG_URL="$(read_key config_api_url)" READY_URL="$(read_key ready_api_url)" \
   REGISTER_URL="$(read_key register_api_url)" \
@@ -279,7 +280,8 @@ for key, env in (("ansible_repo_url", "ANSIBLE_REPO"), ("ansible_branch", "ANSIB
 # pinned before this existed reads as false, which is correct — it has no container.
 shared = (("saas_public_key", "SAAS_PUB"), ("ready_api_url", "READY_URL"),
           ("register_api_url", "REGISTER_URL"), ("ssh_debug", "SSH_DEBUG"),
-          ("disk_encryption", "DISK_ENCRYPTION"), ("luks_recovery_pubkey", "LUKS_RECOVERY_PUBKEY"))
+          ("disk_encryption", "DISK_ENCRYPTION"), ("luks_recovery_pubkey", "LUKS_RECOVERY_PUBKEY"),
+          ("caddy_acme_email", "CADDY_ACME_EMAIL"))
 agent = (("proxy_ip", "PROXY_IP"), ("config_api_url", "CONFIG_URL"),
          ("mitm_box_private_ip", "MITM_IP"), ("mitm_vm_public_key", "MITM_PUB"))
 mitm = (("org_id", "ORG_ID"), ("controlclaw_url", "CONTROLCLAW_URL"),
