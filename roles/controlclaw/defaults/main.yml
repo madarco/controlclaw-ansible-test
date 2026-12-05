@@ -71,6 +71,21 @@ controlclaw_home: /home/controlclaw
 # SSH keys for controlclaw user
 controlclaw_ssh_keys: []
 
+# The live browser: one headful Chrome on a virtual display, shown in the console over noVNC and
+# driven by OpenClaw over CDP. On for every agent box — a customer's saved logins live in that
+# Chrome profile and the agent reuses them, so there is nothing to opt into.
+#
+# It is a default rather than a per-box flag on purpose: cc-reprovision rebuilds its extra-vars
+# from what is on disk (files/cc-reprovision), so a flag the control plane passed at create time
+# would be lost on the first self-update. The variable stays so a box can still be built without
+# the browser (CI, the proxy/mitm roles do not include this file at all).
+#
+# All three ports are loopback-only; Caddy is the one way in (templates/Caddyfile.j2).
+browser_stream_enabled: true
+browser_cdp_port: 9222
+browser_vnc_port: 5900
+browser_novnc_port: 6080
+
 # Remote access with Tailscale on a self-hosted console (controlclaw apps/saas/docs/features/tailscale.md).
 # The console sets cc_tailnet_serve for a box on its own Docker only; it takes effect on the box
 # container image only (IMAGE=container). Off: no Serve site, no forwarded-header trust, no Tailscale

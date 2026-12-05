@@ -39,8 +39,7 @@ getent group caddy >/dev/null || groupadd caddy
 D=/repo/tests/console-private
 render() { # name, then -e args: the three Caddyfiles into /out/<name>
   local name=$1; shift
-  # browser_novnc_port has no role default (the console passes it), as test_widget_sandbox.py says.
-  (cd $D && ansible-playbook -i localhost, play.yml -e browser_novnc_port=6080 "$@" > /tmp/play.log 2>&1) || return 1
+  (cd $D && ansible-playbook -i localhost, play.yml "$@" > /tmp/play.log 2>&1) || return 1
   mkdir -p "/out/$name" && cp /tmp/Caddyfile /tmp/Caddyfile-mitm /tmp/Caddyfile-gbrain "/out/$name/"
 }
 vm() { rm -rf /etc/controlclaw; mkdir -p /etc/controlclaw; }
