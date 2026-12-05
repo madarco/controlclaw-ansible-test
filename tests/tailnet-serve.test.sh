@@ -73,6 +73,8 @@ if render container-on -e '{"box_role":"openclaw","cc_tailnet_serve":true}' \
   && grep -q 'trusted_proxies_unix' /out/container-on/Caddyfile \
   && ! grep -q 'trusted_proxies_unix' /out/container-on/Caddyfile-mitm \
   && ! grep -qE 'trusted_proxies (static|private)' /out/container-on/Caddyfile /out/container-on/Caddyfile-mitm \
+  && [ "$(grep -c 'request_header Host {http.request.header.X-Forwarded-Host}' /out/container-on/Caddyfile)" = 1 ] \
+  && [ "$(grep -c 'request_header Host {http.request.header.X-Forwarded-Host}' /out/container-on/Caddyfile-mitm)" = 1 ] \
   && ! grep -qE ':8445|127\.0\.0\.1:8445' /out/container-on/Caddyfile*; then
   pass "a container box with cc_tailnet_serve: the Serve site on its socket, trust on Unix sockets only"
 else fail "a container box with cc_tailnet_serve: the Serve site on its socket, trust on Unix sockets only"; fi

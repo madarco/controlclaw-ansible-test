@@ -184,6 +184,10 @@
 # tailnet name included while Serve is on (/opt/controlclaw/state/tailnet.json).
 http:// {
     bind unix/{{ tailnet_serve_socket }}|0600
+    # Tailscale Serve to a Unix socket sends `Host: localhost` and the name the browser used in
+    # X-Forwarded-Host (seen on a live box, 2026-12-05). Only tailscaled reaches this socket, so that
+    # header is Serve's: the box's pages then see the tailnet name they were opened at.
+    request_header Host {http.request.header.X-Forwarded-Host}
 {{ agent_pages(true) }}}
 {% endif %}
 {% if widget_sandbox_enabled | default(false) | bool %}
