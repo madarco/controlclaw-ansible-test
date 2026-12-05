@@ -40,11 +40,9 @@
     fail_duration 2s
 }
 
-{{ vm_hostname }}{% if cc_handle_alias | default('') and cc_handle_alias != vm_hostname %}, {{ cc_handle_alias }}{% endif %} {
-{% if cc_pages_on %}
-    # The console's certificate for this box's .localhost names (caddy.yml); no ACME.
-    tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
-{% endif %}
+{#- The site's routes, for this box's own name and, below, for its tailnet name through Tailscale
+    Serve (Remote access on a self-hosted console; controlclaw apps/saas/docs/features/tailscale.md). -#}
+{% macro agent_pages(tailnet=false) %}
     # Control plane -> vm-agent (bearer JWT checked by the vm-agent itself)
     handle /__cc/agent/* {
         uri strip_prefix /__cc/agent
@@ -145,14 +143,30 @@
         }
         reverse_proxy 127.0.0.1:{{ openclaw_gateway_port }} {
             # Pool handle Origin rewrite (installed at claim).
-{% if cc_handle_alias | default('') and cc_handle_alias != vm_hostname %}
-            # forward_auth above checked the browser Origin against this box's two fixed names.
-            # Keep OpenClaw's pre-warmed neutral origin; adding a handle needs no gateway restart.
+{% if tailnet or (cc_handle_alias | default('') and cc_handle_alias != vm_hostname) %}
+            # forward_auth above checked the browser Origin against this box's own names (its tailnet
+            # name too, on the Serve site). Keep OpenClaw's pre-warmed neutral origin; adding a handle
+            # or a tailnet name needs no gateway restart and no change to controlUi.allowedOrigins.
             header_up Origin https://{{ vm_hostname }}
 {% endif %}
         }
     }
-}
+{% endmacro %}
+{{ vm_hostname }}{% if cc_handle_alias | default('') and cc_handle_alias != vm_hostname %}, {{ cc_handle_alias }}{% endif %} {
+{% if cc_pages_on %}
+    # The console's certificate for this box's .localhost names (caddy.yml); no ACME.
+    tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
+{% endif %}
+{{ agent_pages(false) }}}
+
+# Tailscale Serve (cc-tailscale up … serve) passes https://<agent>.<tailnet>.ts.net here, on loopback
+# only, in plain http: Tailscale ended TLS with its own Let's Encrypt certificate for that name. Any
+# Host is taken (Serve keeps the browser's); the vm-agent checks the Origin against the box's own
+# names, its tailnet name included while Serve is on (/opt/controlclaw/state/tailnet.json). Nothing
+# listens here for the network: `bind 127.0.0.1`.
+http://:{{ tailnet_serve_port }} {
+    bind 127.0.0.1
+{{ agent_pages(true) }}}
 {% if widget_sandbox_enabled | default(false) | bool %}
 
 # The OpenClaw widget sandbox (mcp.apps.sandboxOrigin, set in tasks/openclaw.yml). Widget HTML runs

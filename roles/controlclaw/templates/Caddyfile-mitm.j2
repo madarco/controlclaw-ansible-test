@@ -34,11 +34,11 @@
     admin off
 }
 
-{{ vm_hostname }}{% if cc_handle_alias | default('') and cc_handle_alias != vm_hostname %}, {{ cc_handle_alias }}{% endif %} {
-{% if cc_pages_on %}
-    # The console's certificate for this box's .localhost names (caddy.yml); no ACME.
-    tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
-{% endif %}
+{#- The site's routes, for this firewall's own name and, below, for its tailnet name through
+    Tailscale Serve (Remote access on a self-hosted console; controlclaw
+    apps/saas/docs/features/tailscale.md): its pages only, no webhooks. -#}
+{% macro fw_pages(tailnet=false) %}
+{% if not tailnet %}
     handle /phone-stream/* {
         reverse_proxy 127.0.0.1:{{ ingress_port }}
     }
@@ -52,6 +52,7 @@
         }
         reverse_proxy 127.0.0.1:{{ ingress_port }}
     }
+{% endif %}
 
     # Open, through the firewall (browser-enrollment.md §3). A form POST from an agent's own page:
     # an open intent and a binding, or a pending id and a code. Both fit in a few hundred bytes.
@@ -68,7 +69,7 @@
         reverse_proxy 127.0.0.1:{{ ingress_port }}
     }
 
-{% if disk_encryption | default(false) | bool %}
+{% if disk_encryption | default(false) | bool and not tailnet %}
     # A firewall whose encrypted disk has not been opened. This is the box the console tells an owner to
     # unlock FIRST — open it and every agent follows from its tang within the minute — so it needs a way
     # in that does not depend on the mitm-agent, whose keys are inside the container.
@@ -113,4 +114,18 @@
         }
         reverse_proxy 127.0.0.1:{{ clickclack_port | default(3931) }}
     }
-}
+{% endmacro %}
+{{ vm_hostname }}{% if cc_handle_alias | default('') and cc_handle_alias != vm_hostname %}, {{ cc_handle_alias }}{% endif %} {
+{% if cc_pages_on %}
+    # The console's certificate for this box's .localhost names (caddy.yml); no ACME.
+    tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
+{% endif %}
+{{ fw_pages(false) }}}
+
+# Tailscale Serve (cc-tailscale up … serve) passes https://<firewall>.<tailnet>.ts.net here, on
+# loopback only, in plain http: Tailscale ended TLS for that name. No shell and no webhook here, only
+# the pages a person's browser opens; the mitm-agent checks the Origin against this firewall's own
+# names, its tailnet name included while it is on the tailnet.
+http://:{{ tailnet_serve_port }} {
+    bind 127.0.0.1
+{{ fw_pages(true) }}}

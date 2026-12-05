@@ -126,10 +126,13 @@
 # Every agent box, whatever tailscale_enabled says: the console's owner access over Tailscale needs
 # the package, the cc-tailscale helper and its sudoers line on the box before anyone asks to join.
 # tailscale_enabled only decides whether tailscaled runs from provisioning (see the file's header).
-# Firewall, proxy and relay boxes never join a tailnet, unless tailscale_enabled asks for it.
+# Firewall boxes too, for Remote access on a self-hosted console: the firewall joins with Tailscale
+# Serve for its pages and never Tailscale SSH (the helper refuses `ssh1` there). Installed and
+# stopped until then, as on an agent. Proxy and relay boxes never join a tailnet, unless
+# tailscale_enabled asks for it.
 - name: Include Tailscale installation tasks
   ansible.builtin.include_tasks: tailscale-linux.yml
-  when: box_role == 'openclaw' or tailscale_enabled | bool
+  when: box_role in ['openclaw', 'mitm'] or tailscale_enabled | bool
 
 - name: Include Docker installation tasks
   ansible.builtin.include_tasks: docker-linux.yml

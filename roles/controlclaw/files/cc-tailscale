@@ -1,12 +1,19 @@
 #!/bin/sh
 # ControlClaw: the only privileged Tailscale surface on an agent box.
 #
-# Called by the vm-agent as `sudo /usr/local/bin/cc-tailscale <verb> [args]`. A fixed verb set with
-# no free-form arguments, so taking the vm-agent buys an attacker exactly these three things.
+# Called by the vm-agent (and, on a firewall box, the mitm-agent) as
+# `sudo /usr/local/bin/cc-tailscale <verb> [args]`. A fixed verb set with no free-form arguments, so
+# taking the agent buys an attacker exactly these things.
 #
-#   cc-tailscale up <hostname> ssh0|ssh1   the auth key on STDIN
+#   cc-tailscale up <hostname> ssh0|ssh1 [serve]   the auth key on STDIN
 #   cc-tailscale logout
 #   cc-tailscale status
+#   cc-tailscale serve-status
+#
+# `serve` (Remote access on a self-hosted console): after `up`, Tailscale Serve answers
+# https://<this machine's tailnet name> on 443 with its own Let's Encrypt certificate and passes it to
+# Caddy on 127.0.0.1:SERVE_PORT, the box's pages for that name (Caddyfile.j2, tailnet_serve_port).
+# Never Funnel. Never with ssh1. On a firewall box, ssh1 is refused outright: no shell there.
 #
 # tailscaled is installed on every agent box but runs only while the box is on a tailnet: `up`
 # starts it, `logout` stops it again, and `status` reports a stopped daemon as `Stopped` rather than
@@ -18,11 +25,20 @@
 set -eu
 
 TAILSCALE=/usr/bin/tailscale
+# Caddy's loopback site for the tailnet name (defaults/main.yml, tailnet_serve_port).
+SERVE_PORT=8445
 
 case "${1:-}" in
   up)
     host="${2:-}"
     ssh="${3:-ssh0}"
+    serve="${4:-}"
+    [ -z "$serve" ] || [ "$serve" = "serve" ] || { echo "cc-tailscale: the 4th argument is serve or nothing" >&2; exit 2; }
+    [ -z "$serve" ] || [ "$ssh" = "ssh0" ] || { echo "cc-tailscale: serve is never with ssh1" >&2; exit 2; }
+    # A firewall box (the marker the role writes) never takes Tailscale SSH.
+    if [ "$ssh" = "ssh1" ] && grep -qs '^ROLE=mitm$' /etc/controlclaw/tailscale-role; then
+      echo "cc-tailscale: no Tailscale SSH on a firewall box" >&2; exit 2
+    fi
     # Same check the vm-agent makes, made again here because this side is the privileged one.
     printf '%s' "$host" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' || {
       echo "cc-tailscale: refusing hostname" >&2; exit 2; }
@@ -40,10 +56,25 @@ case "${1:-}" in
     set -- up --auth-key="file:$key" --hostname="$host" --accept-dns=false --accept-routes=false --reset
     [ "$ssh" = "ssh1" ] && set -- "$@" --ssh
     "$TAILSCALE" "$@"
+    if [ "$serve" = "serve" ]; then
+      # HTTPS on 443 for this machine's own name, to Caddy on loopback. `--bg` keeps it across
+      # restarts of tailscaled; `reset` first, so nothing from an earlier Serve is left.
+      "$TAILSCALE" serve reset >/dev/null 2>&1 || true
+      "$TAILSCALE" serve --bg --yes --https=443 "http://127.0.0.1:$SERVE_PORT" >/dev/null
+      "$TAILSCALE" funnel reset >/dev/null 2>&1 || true
+    fi
+    ;;
+  serve-status)
+    if ! systemctl is-active --quiet tailscaled; then
+      echo '{}'
+      exit 0
+    fi
+    "$TAILSCALE" serve status --json || echo '{}'
     ;;
   logout)
     # Nothing to sign out of while the daemon is stopped: the box has never joined, or already left.
     if systemctl is-active --quiet tailscaled; then
+      "$TAILSCALE" serve reset >/dev/null 2>&1 || true
       "$TAILSCALE" logout
       "$TAILSCALE" down || true
     fi
@@ -58,7 +89,7 @@ case "${1:-}" in
     "$TAILSCALE" status --json || true
     ;;
   *)
-    echo "usage: cc-tailscale up <hostname> ssh0|ssh1 | logout | status" >&2
+    echo "usage: cc-tailscale up <hostname> ssh0|ssh1 [serve] | logout | status | serve-status" >&2
     exit 2
     ;;
 esac

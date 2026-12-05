@@ -85,6 +85,9 @@ browser_stream_enabled: true
 browser_cdp_port: 9222
 browser_vnc_port: 5900
 browser_novnc_port: 6080
+# Tailscale Serve's upstream on an agent or firewall box (Remote access on a self-hosted console):
+# Caddy serves the box's pages here, on loopback only, for its tailnet name (cc-tailscale up … serve).
+tailnet_serve_port: 8445
 
 # The virtual screen. One value: the script sizes Xvfb and the Chrome window from it, so they
 # cannot drift apart and leave a border of dead space around the window.
