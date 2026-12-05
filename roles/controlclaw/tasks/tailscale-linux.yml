@@ -168,6 +168,52 @@
       # Managed by Ansible (tailscale-linux.yml): read by /usr/local/bin/cc-tailscale.
       ROLE={{ box_role }}
 
+# Remote access with Tailscale on a self-hosted console: the folder of Caddy's socket for the tailnet
+# name, and the marker the helper reads before it turns Serve on. Only on the box container image
+# when the console set cc_tailnet_serve; removed otherwise, so the helper refuses `serve`. The folder
+# is Caddy's and root's (0750): tailscaled is root, the agent runs as controlclaw and cannot open it.
+- name: Tailscale | Serve is on for this box (container image, asked for by the console)
+  ansible.builtin.set_fact:
+    cc_serve_on: >-
+      {{ cc_tailnet_serve | bool and
+         (lookup('ansible.builtin.file', '/etc/controlclaw/base-image', errors='ignore') or '') is search('(?m)^IMAGE=container$') }}
+
+- name: Tailscale | The folder of Caddy's Serve socket, at every boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/controlclaw-serve.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (tailscale-linux.yml): Caddy's socket for the tailnet name's pages.
+      d {{ tailnet_serve_dir }} 0750 caddy root -
+  when: cc_serve_on | bool
+
+- name: Tailscale | Make that folder now
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/controlclaw-serve.conf
+  changed_when: false
+  when: cc_serve_on | bool
+
+- name: Tailscale | Tell the helper Serve is on, and where Caddy's socket is
+  ansible.builtin.copy:
+    dest: /etc/controlclaw/tailnet-serve
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (tailscale-linux.yml): read by /usr/local/bin/cc-tailscale and the agents.
+      SOCKET={{ tailnet_serve_socket }}
+  when: cc_serve_on | bool
+
+- name: Tailscale | No Serve on a box the console did not ask for it
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/controlclaw/tailnet-serve
+    - /etc/tmpfiles.d/controlclaw-serve.conf
+  when: not (cc_serve_on | bool)
+
 - name: Tailscale | Allow the controlclaw user to run exactly that helper
   ansible.builtin.copy:
     dest: /etc/sudoers.d/controlclaw-tailscale

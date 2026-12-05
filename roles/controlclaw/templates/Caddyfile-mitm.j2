@@ -2,6 +2,9 @@
     marker file again, never from a var alone: on the box container image, for a .localhost name. -#}
 {% set cc_marker = (lookup('ansible.builtin.file', '/etc/controlclaw/base-image', errors='ignore') or '') is search('(?m)^IMAGE=container$') -%}
 {% set cc_pages_on = cc_pages_tls | default(false) | bool and cc_marker and (vm_hostname | default('') is search('\\.localhost$')) -%}
+{#- Remote access with Tailscale (a self-hosted console): the Serve site below, on the box container
+    image only, when the console asked for it. Off everywhere else, the cloud included. -#}
+{% set cc_serve_on = cc_marker and cc_tailnet_serve | default(false) | bool -%}
 # Managed by Ansible (roles/controlclaw/templates/Caddyfile-mitm.j2). Do not edit on the box.
 #
 # Caddy on the FIREWALL box. It exists for two things: inbound webhooks (controlclaw
@@ -34,7 +37,7 @@
     admin off
 }
 
-{#- The site's routes, for this firewall's own name and, below, for its tailnet name through
+{# The site's routes, for this firewall's own name and, below, for its tailnet name through
     Tailscale Serve (Remote access on a self-hosted console; controlclaw
     apps/saas/docs/features/tailscale.md): its pages only, no webhooks. -#}
 {% macro fw_pages(tailnet=false) %}
@@ -121,11 +124,14 @@
     tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
 {% endif %}
 {{ fw_pages(false) }}}
+{% if cc_serve_on %}
 
-# Tailscale Serve (cc-tailscale up … serve) passes https://<firewall>.<tailnet>.ts.net here, on
-# loopback only, in plain http: Tailscale ended TLS for that name. No shell and no webhook here, only
-# the pages a person's browser opens; the mitm-agent checks the Origin against this firewall's own
-# names, its tailnet name included while it is on the tailnet.
-http://:{{ tailnet_serve_port }} {
-    bind 127.0.0.1
+# Tailscale Serve (cc-tailscale up … serve) passes https://<firewall>.<tailnet>.ts.net here, in plain
+# http: Tailscale ended TLS for that name. A Unix socket only root (tailscaled) and Caddy open. No
+# shell, no webhook, no phone stream and no disk unlock here, only the pages a person's browser
+# opens; the mitm-agent checks the Origin against this firewall's own names, its tailnet name
+# included while it is on the tailnet. No forwarded-header trust: the firewall's pages do not need it.
+http:// {
+    bind unix/{{ tailnet_serve_socket }}|0600
 {{ fw_pages(true) }}}
+{% endif %}

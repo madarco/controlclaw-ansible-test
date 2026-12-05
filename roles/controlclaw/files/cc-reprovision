@@ -257,6 +257,7 @@ vars=$(BOX_ROLE="$ROLE" VM_ID="$VM_ID" VM_HOSTNAME="$VM_HOSTNAME" PROXY_IP="${PR
   MITM_PRIVATE_SUBNET="${MITM_PRIVATE_SUBNET:-}" MITM_PUBLIC_IFACE="${MITM_PUBLIC_IFACE:-}" \
   IN_CONTAINER="${IN_CONTAINER:-}" USES_DOCKER="${USES_DOCKER:-}" TAILSCALE_TUN="${TAILSCALE_TUN:-}" \
   CONSOLE_RELAY_IP="${CONSOLE_RELAY_IP:-}" CONSOLE_BROWSER_ORIGIN="${CONSOLE_BROWSER_ORIGIN:-}" \
+  TAILNET_SERVE="${TAILNET_SERVE:-}" \
   python3 -I -c '
 import json, os
 role = os.environ["BOX_ROLE"]
@@ -294,7 +295,9 @@ container = (("controlclaw_in_container", "IN_CONTAINER"), ("controlclaw_uses_do
              ("tailscale_tun_device", "TAILSCALE_TUN"),
              # A console with nothing public (console-private.yml); the role uses them on the box
              # container image only.
-             ("cc_console_relay_ip", "CONSOLE_RELAY_IP"), ("cc_console_browser_origin", "CONSOLE_BROWSER_ORIGIN"))
+             ("cc_console_relay_ip", "CONSOLE_RELAY_IP"), ("cc_console_browser_origin", "CONSOLE_BROWSER_ORIGIN"),
+             # Remote access with Tailscale on a self-hosted console: Serve stays on across an update.
+             ("cc_tailnet_serve", "TAILNET_SERVE"))
 # An empty value omits the key rather than passing "", so the role falls back to its own default
 # instead of overwriting a working setting with nothing.
 for key, env in shared + container + (mitm if role == "mitm" else agent):

@@ -11,6 +11,10 @@
 {#- A console with nothing public is called on its private name, and opened in the browser at
     cc_console_browser_origin (console-private.yml): the frame's parent is that one. -#}
 {% if cc_marker and cc_console_private | default(false) | bool and cc_console_browser_origin | default('') %}{% set console_origin = cc_console_browser_origin %}{% endif -%}
+{#- Remote access with Tailscale (a self-hosted console; controlclaw apps/saas/docs/features/tailscale.md):
+    the Serve site below, on the box container image only, and only when the console asked for it.
+    Off everywhere else, the cloud included: nothing below changes then. -#}
+{% set cc_serve_on = cc_marker and cc_tailnet_serve | default(false) | bool -%}
 # Managed by Ansible (roles/controlclaw/templates/Caddyfile.j2). Do not edit on the box.
 {
 {% if cc_pages_on %}
@@ -26,14 +30,16 @@
     cert_issuer acme https://acme-v02.api.letsencrypt.org/directory
     cert_issuer acme https://acme.zerossl.com/v2/DV90
 {% endif %}
-    # The Tailscale Serve site below listens on loopback, and only tailscaled connects to it. Its
-    # X-Forwarded-For (the browser's tailnet address) is taken, so the gateway is told who the client
-    # is: OpenClaw refuses a loopback client behind a proxy ("proxy_attribution_required"). Matched by
-    # the listener's address, which is the site's `bind`; seen on a live box, 2026-12-05.
-    servers 127.0.0.1:{{ tailnet_serve_port }} {
-        trusted_proxies static 127.0.0.1/32 ::1/128
-        client_ip_headers X-Forwarded-For
+{% if cc_serve_on %}
+    # The Tailscale Serve site below listens on a Unix socket only Caddy and root can open, and
+    # tailscaled (root) is what connects. Its X-Forwarded-For (the browser's tailnet address) is taken
+    # there and nowhere else, so the gateway is told who the client is: OpenClaw refuses a loopback
+    # client behind a proxy ("proxy_attribution_required"; seen on a live box, 2026-12-05). The agent
+    # runs as controlclaw and cannot open the socket, so it cannot claim another client's address.
+    servers {
+        trusted_proxies_unix
     }
+{% endif %}
 }
 
 # Every route to the vm-agent: its port first, then the old one while it still listens there too
@@ -48,9 +54,10 @@
     fail_duration 2s
 }
 
-{#- The site's routes, for this box's own name and, below, for its tailnet name through Tailscale
+{# The site's routes, for this box's own name and, below, for its tailnet name through Tailscale
     Serve (Remote access on a self-hosted console; controlclaw apps/saas/docs/features/tailscale.md). -#}
 {% macro agent_pages(tailnet=false) %}
+{% if not tailnet %}
     # Control plane -> vm-agent (bearer JWT checked by the vm-agent itself)
     handle /__cc/agent/* {
         uri strip_prefix /__cc/agent
@@ -76,6 +83,7 @@
         uri strip_prefix /__cc/disk
         reverse_proxy 127.0.0.1:{{ luks_locked_port | default(3101) }}
     }
+{% endif %}
 
     # The live browser. noVNC and the VNC server behind it are loopback-only; this is the one way
     # in, and it is gated on a ControlClaw view session.
@@ -166,15 +174,18 @@
     tls /etc/caddy/cc-pages.crt /etc/caddy/cc-pages.key
 {% endif %}
 {{ agent_pages(false) }}}
+{% if cc_serve_on %}
 
-# Tailscale Serve (cc-tailscale up … serve) passes https://<agent>.<tailnet>.ts.net here, on loopback
-# only, in plain http: Tailscale ended TLS with its own Let's Encrypt certificate for that name. Any
-# Host is taken (Serve keeps the browser's); the vm-agent checks the Origin against the box's own
-# names, its tailnet name included while Serve is on (/opt/controlclaw/state/tailnet.json). Nothing
-# listens here for the network: `bind 127.0.0.1`.
-http://:{{ tailnet_serve_port }} {
-    bind 127.0.0.1
+# Tailscale Serve (cc-tailscale up … serve) passes https://<agent>.<tailnet>.ts.net here, in plain
+# http: Tailscale ended TLS with its own Let's Encrypt certificate for that name. A Unix socket, mode
+# 0600, Caddy's: only root (tailscaled) and Caddy open it, never the agent. The pages a person opens
+# and nothing else: no control-plane route (/__cc/agent) and no disk unlock (/__cc/disk). Any Host is
+# taken (Serve keeps the browser's); the vm-agent checks the Origin against the box's own names, its
+# tailnet name included while Serve is on (/opt/controlclaw/state/tailnet.json).
+http:// {
+    bind unix/{{ tailnet_serve_socket }}|0600
 {{ agent_pages(true) }}}
+{% endif %}
 {% if widget_sandbox_enabled | default(false) | bool %}
 
 # The OpenClaw widget sandbox (mcp.apps.sandboxOrigin, set in tasks/openclaw.yml). Widget HTML runs

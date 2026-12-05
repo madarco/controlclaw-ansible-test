@@ -89,6 +89,10 @@
       CONSOLE_RELAY_IP={{ cc_console_relay_ip | default('') | quote }}
       CONSOLE_BROWSER_ORIGIN={{ cc_console_browser_origin | default('') | quote }}
       {% endif %}
+      {% if cc_tailnet_serve | default(false) | bool and (lookup('ansible.builtin.file', '/etc/controlclaw/base-image', errors='ignore') or '') is search('(?m)^IMAGE=container$') %}
+      # Remote access with Tailscale on a self-hosted console (tailscale-linux.yml): Serve stays on.
+      TAILNET_SERVE=true
+      {% endif %}
       {% endif %}
       {% if box_role == 'mitm' %}
       ORG_ID={{ org_id | default('') }}
