@@ -72,7 +72,8 @@ case "${1:-}" in
         [ "$i" -lt 5 ] || { echo "cc-tailscale: Tailscale Serve could not be turned on" >&2; exit 3; }
         sleep 2
       done
-      "$TAILSCALE" funnel reset >/dev/null 2>&1 || true
+      # No `funnel reset` here: Funnel and Serve share one config, and it cleared the Serve just set
+      # (2026-12-05). `serve --https` never turns Funnel on; serve-status says if it ever is.
     fi
     ;;
   serve-status)
