@@ -59,8 +59,19 @@ case "${1:-}" in
     if [ "$serve" = "serve" ]; then
       # HTTPS on 443 for this machine's own name, to Caddy on loopback. `--bg` keeps it across
       # restarts of tailscaled; `reset` first, so nothing from an earlier Serve is left.
+      # Right after `up` the node may not have its name yet, and Serve refuses until it does (seen on
+      # a container box, 2026-12-05): wait up to 30 s for it, then try Serve a few times.
+      i=0
+      until "$TAILSCALE" status --json 2>/dev/null | grep -Eq '"DNSName": *"[^"]+\.ts\.net\.?"'; do
+        i=$((i + 1)); [ "$i" -lt 30 ] || break; sleep 1
+      done
       "$TAILSCALE" serve reset >/dev/null 2>&1 || true
-      "$TAILSCALE" serve --bg --yes --https=443 "http://127.0.0.1:$SERVE_PORT" >/dev/null
+      i=0
+      until "$TAILSCALE" serve --bg --yes --https=443 "http://127.0.0.1:$SERVE_PORT" >/dev/null 2>&1; do
+        i=$((i + 1))
+        [ "$i" -lt 5 ] || { echo "cc-tailscale: Tailscale Serve could not be turned on" >&2; exit 3; }
+        sleep 2
+      done
       "$TAILSCALE" funnel reset >/dev/null 2>&1 || true
     fi
     ;;
