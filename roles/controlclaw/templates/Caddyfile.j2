@@ -26,6 +26,14 @@
     cert_issuer acme https://acme-v02.api.letsencrypt.org/directory
     cert_issuer acme https://acme.zerossl.com/v2/DV90
 {% endif %}
+    # The Tailscale Serve site below listens on loopback, and only tailscaled connects to it. Its
+    # X-Forwarded-For (the browser's tailnet address) is taken, so the gateway is told who the client
+    # is: OpenClaw refuses a loopback client behind a proxy ("proxy_attribution_required"). Matched by
+    # the listener's address, which is the site's `bind`; seen on a live box, 2026-12-05.
+    servers 127.0.0.1:{{ tailnet_serve_port }} {
+        trusted_proxies static 127.0.0.1/32 ::1/128
+        client_ip_headers X-Forwarded-For
+    }
 }
 
 # Every route to the vm-agent: its port first, then the old one while it still listens there too
