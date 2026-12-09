@@ -178,7 +178,7 @@
 
 # The resolver tries each newer OpenClaw patch with this file before installing it (T-openclaw-
 # autopatch), so it is put in place here, before openclaw-meetings.yml copies it again. With meetings
-# off there is no Meet patch to try, and openclaw-meetings.yml removes the file.
+# off there is no Meet patch to try, and openclaw-meetings-off.yml removes the file.
 - name: Install the Meet patch helper the resolver checks candidates with
   ansible.builtin.copy:
     src: meeting-runtime-patch.py

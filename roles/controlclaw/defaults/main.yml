@@ -580,6 +580,10 @@ agentmail_cli_arches:
 
 # OpenClaw for every agent box, reviewed 2026-12-09 (controlclaw docs/ops/t-ocbump-openclaw-2026-12.md).
 openclaw_version: "2026.12.6"
+# The first Rust release whose vm-agent knows 12.6's phone admission build and leaves Meet off where
+# the Meet patch is missing. tasks/main.yml refuses 12.6 with an older one. Set by whoever ships that
+# release, to its number.
+openclaw_min_rust_release: "1.14.0"
 
 # Google Meet is off from OpenClaw 2026.12.6: the Meet patch (meeting-runtime-patch.py) knows
 # OpenClaw and Meet 2026.11.5 only, and Meet must not run without it (the guest browser profile, the

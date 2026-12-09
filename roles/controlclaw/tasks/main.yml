@@ -98,6 +98,23 @@
     force: no
   when: cc_born_now | bool
 
+# Before anything changes on the box (controlclaw docs/ops/t-ocbump-openclaw-2026-12.md): OpenClaw
+# 2026.12.6 needs the vm-agent of Rust release openclaw_min_rust_release or later. An older one
+# refuses realtime phone calls on 12.6 (its admission build is not reviewed there), and restoring a
+# backup from before the update writes Meet enabled with no deny, which 12.6 then installs unpatched.
+# A role that pins both is the release; this refuses one that pins 12.6 with an older Rust release.
+# A dev box built from this tree's Rust (cc_rust_source files) is not checked.
+- name: Refuse OpenClaw 2026.12.6 or later with a Rust release older than it needs
+  ansible.builtin.assert:
+    that: >-
+      cc_rust_source == 'files'
+      or openclaw_version is version('2026.12.6', '<')
+      or cc_rust_release.version is version(openclaw_min_rust_release, '>=')
+    fail_msg: >-
+      OpenClaw {{ openclaw_version }} needs Rust release {{ openclaw_min_rust_release }} or later
+      (vars/rust_release.yml pins {{ cc_rust_release.version }}). Pin the Rust release first.
+    quiet: true
+
 # First, and on every role: the firewall's dev-consent gate reads the file this writes, and a box
 # that failed halfway through provisioning should still be able to say what it was built from.
 - name: Record where this box's Ansible came from
