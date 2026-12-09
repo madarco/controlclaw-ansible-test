@@ -104,6 +104,10 @@
 # backup from before the update writes Meet enabled with no deny, which 12.6 then installs unpatched.
 # A role that pins both is the release; this refuses one that pins 12.6 with an older Rust release.
 # A dev box built from this tree's Rust (cc_rust_source files) is not checked.
+- name: Read the pinned Rust release for the OpenClaw check
+  ansible.builtin.include_vars:
+    file: rust_release.yml
+
 - name: Refuse OpenClaw 2026.12.6 or later with a Rust release older than it needs
   ansible.builtin.assert:
     that: >-
