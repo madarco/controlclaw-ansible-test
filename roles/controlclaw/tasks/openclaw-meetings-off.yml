@@ -1,0 +1,68 @@
+# Meetings off (openclaw_meetings_enabled false, controlclaw docs/ops/t-ocbump-openclaw-2026-12.md):
+# no Meet plugin runs on an OpenClaw the Meet patch does not know. A plugin installed by an earlier
+# release would load unpatched there: the agent's everyday browser profile and full tools in a
+# meeting. So it goes before the new OpenClaw is installed and before Doctor migrates the state
+# (openclaw.yml includes this file right after the gateway is stopped for the upgrade), with the
+# CLI of the OpenClaw that installed it. The patch helper goes too, so the health check reports the
+# plugin as not installed. openclaw-meetings.yml then writes the Meet entry disabled.
+- name: Meetings off | find an installed Meet plugin
+  ansible.builtin.find:
+    paths:
+      - "{{ controlclaw_home }}/.openclaw/npm/projects"
+      - "{{ controlclaw_home }}/.openclaw/extensions"
+    patterns: [google-meet]
+    file_type: directory
+    recurse: true
+    depth: 4
+  register: meeting_plugin_dirs
+
+- name: Meetings off | stop the gateway before removing the Meet plugin
+  ansible.builtin.systemd:
+    name: openclaw
+    state: stopped
+  when: meeting_plugin_dirs.files | length > 0
+  failed_when: false
+
+# OpenClaw's own uninstall drops its install record and the config it keeps for the plugin. A copy
+# it has no record of (an interrupted install, an old generation folder) makes it fail: the folders
+# are removed below either way.
+- name: Meetings off | uninstall the Meet plugin
+  ansible.builtin.command:
+    argv: [/usr/bin/openclaw, plugins, uninstall, google-meet, --force]
+    chdir: "{{ controlclaw_home }}"
+  become: true
+  become_user: "{{ controlclaw_user }}"
+  environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
+  register: meeting_plugin_uninstall
+  when: meeting_plugin_dirs.files | length > 0
+  failed_when: false
+  notify: restart openclaw
+
+- name: Meetings off | remove what the uninstall left
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ meeting_plugin_dirs.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Meetings off | check that no Meet plugin is left
+  ansible.builtin.find:
+    paths:
+      - "{{ controlclaw_home }}/.openclaw/npm/projects"
+      - "{{ controlclaw_home }}/.openclaw/extensions"
+    patterns: [google-meet]
+    file_type: directory
+    recurse: true
+    depth: 4
+  register: meeting_plugin_left
+  failed_when: meeting_plugin_left.files | length > 0
+
+- name: Meetings off | remove the Meet patch helper, its install check and the downloaded package
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /opt/controlclaw/meeting-runtime-patch.py
+    - /opt/controlclaw/meeting-install-check.mjs
+    - /opt/controlclaw/google-meet.tgz

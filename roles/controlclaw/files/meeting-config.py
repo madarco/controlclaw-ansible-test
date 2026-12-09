@@ -4,13 +4,17 @@ import json
 import os
 import sys
 path = sys.argv[1]
+# --off: meetings are off on this OpenClaw (openclaw_meetings_enabled). The Meet plugin was removed;
+# its entry stays disabled and out of plugins.allow, whatever was approved.
+off = '--off' in sys.argv[2:]
 with open(path) as f:
     config = json.load(f)
 before = json.dumps(config, sort_keys=True)
 config.setdefault('plugins', {}).setdefault('entries', {})['cc-meeting-guard'] = {'enabled': True}
 config['plugins']['entries']['cc-meeting-voice'] = {'enabled': True}
 if isinstance(config['plugins'].get('allow'), list):
-    config['plugins']['allow'] = list(dict.fromkeys(config['plugins']['allow'] + ['google-meet', 'cc-meeting-guard', 'cc-meeting-voice']))
+    allowed = [p for p in config['plugins']['allow'] if not (off and p == 'google-meet')]
+    config['plugins']['allow'] = list(dict.fromkeys(allowed + (['cc-meeting-guard', 'cc-meeting-voice'] if off else ['google-meet', 'cc-meeting-guard', 'cc-meeting-voice'])))
 paths = config['plugins'].setdefault('load', {}).setdefault('paths', [])
 if '/opt/controlclaw/meeting-guard' not in paths:
     paths.append('/opt/controlclaw/meeting-guard')
@@ -24,7 +28,7 @@ try:
         approved = json.load(f)['applied']['policy']['enabled'] is True
 except (OSError, ValueError, KeyError, TypeError):
     approved = False
-entry['enabled'] = approved
+entry['enabled'] = approved and not off
 entry.setdefault('config', {}).update({'defaultMode': 'transcribe', 'defaultTransport': 'chrome'})
 entry['config']['chrome'] = {'browserProfile': 'cc-meetings', 'guestName': 'ControlClaw meeting assistant', 'audioBackend': 'pipewire-pulse', 'reuseExistingTab': True}
 config.setdefault('browser', {}).setdefault('profiles', {})['cc-meetings'] = {'cdpUrl': 'http://127.0.0.1:9223', 'attachOnly': True}

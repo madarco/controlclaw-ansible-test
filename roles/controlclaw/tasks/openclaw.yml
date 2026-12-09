@@ -188,8 +188,10 @@
     mode: '0755'
   when: openclaw_meetings_enabled | bool
 
-# Only a patch the Meet step below knows is installed: one it would refuse is skipped, and named in
-# the state file the health check reads ("a newer OpenClaw patch is waiting for review"). The nightly
+# With meetings on, only a patch the Meet step below knows is installed: one it would refuse is
+# skipped, and named in the state file the health check reads ("a newer OpenClaw patch is waiting
+# for review"). With meetings off there is no Meet check, and openclaw_auto_patch (off, and refused by
+# release.sh while on) is what keeps an untested patch off the boxes. The nightly
 # Update runs a role at least a day old, while npm publishes at any time; before this a patch out for
 # 77 minutes was installed by a role that refused it, with the gateway stopped (2026-10-27).
 - name: Resolve and verify the newest known stable patch of the pinned OpenClaw month
@@ -209,7 +211,7 @@
 
 - name: Say which newer OpenClaw patches were skipped
   ansible.builtin.debug:
-    msg: "Not installed, the Meet patch does not know them yet: {{ (openclaw_patch.stdout | from_json).skipped | default([]) | map(attribute='version') | join(', ') }}"
+    msg: "Newer OpenClaw patches not installed: {{ (openclaw_patch.stdout | from_json).skipped | default([]) | map(attribute='version') | join(', ') }} ({{ (openclaw_patch.stdout | from_json).skipped | default([]) | map(attribute='reason') | join('; ') }})"
   when: (openclaw_patch.stdout | from_json).skipped | default([]) | length > 0
 
 - name: Use the verified OpenClaw version
@@ -245,6 +247,11 @@
   when: openclaw_upgrading | bool or (openclaw_install_wanted | bool and openclaw_floor.stdout | default('') | trim | length > 0)
   # A base image carries the binary before it has a unit; nothing is running to stop.
   failed_when: false
+
+# Meetings off: the Meet plugin goes before the new OpenClaw and its Doctor run (the file says why).
+- name: Remove Google Meet while meetings are off
+  ansible.builtin.include_tasks: openclaw-meetings-off.yml
+  when: not (openclaw_meetings_enabled | bool)
 
 # Kept aside until npm has finished: an install that fails or is cut short is replaced by the version
 # that ran before (main.yml's rescue), never left half installed. Only until then: once the new

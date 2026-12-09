@@ -314,62 +314,6 @@
       changed_when: "'changed' in meeting_patched.stdout"
       notify: restart openclaw
 
-# Meetings off: no Meet plugin runs on an OpenClaw the Meet patch does not know. One installed by an
-# earlier release is removed with the gateway stopped (it would load unpatched: the agent's everyday
-# browser profile and full tools in a meeting), and the patch helper goes, so the health check reports
-# the plugin as not installed. The meeting settings the vm-agent writes for it stay as ignored entries.
-- name: Meetings | off
-  when: not (openclaw_meetings_enabled | bool)
-  block:
-    - name: Meetings | find an installed Meet plugin
-      ansible.builtin.find:
-        paths:
-          - "{{ controlclaw_home }}/.openclaw/npm/projects"
-          - "{{ controlclaw_home }}/.openclaw/extensions"
-        patterns: [google-meet]
-        file_type: directory
-        recurse: true
-        depth: 4
-      register: meeting_plugin_dirs
-
-    - name: Meetings | stop the gateway before removing the Meet plugin
-      ansible.builtin.systemd:
-        name: openclaw
-        state: stopped
-      when: meeting_plugin_dirs.files | length > 0
-      failed_when: false
-
-    - name: Meetings | remove the Meet plugin
-      ansible.builtin.command:
-        argv: [/usr/bin/openclaw, plugins, uninstall, google-meet, --force]
-        chdir: "{{ controlclaw_home }}"
-      become: true
-      become_user: "{{ controlclaw_user }}"
-      environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
-      when: meeting_plugin_dirs.files | length > 0
-      notify: restart openclaw
-
-    - name: Meetings | check that no Meet plugin is left
-      ansible.builtin.find:
-        paths:
-          - "{{ controlclaw_home }}/.openclaw/npm/projects"
-          - "{{ controlclaw_home }}/.openclaw/extensions"
-        patterns: [google-meet]
-        file_type: directory
-        recurse: true
-        depth: 4
-      register: meeting_plugin_left
-      when: meeting_plugin_dirs.files | length > 0
-      failed_when: meeting_plugin_left.files | length > 0
-
-    - name: Meetings | remove the Meet patch helper and the downloaded package
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - /opt/controlclaw/meeting-runtime-patch.py
-        - /opt/controlclaw/google-meet.tgz
-
 - name: Meetings | install the browser reservation hook
   ansible.builtin.copy:
     src: meeting-guard/
@@ -379,9 +323,11 @@
     mode: '0755'
   notify: restart openclaw
 
+# With meetings off (openclaw_meetings_enabled) the Meet entry is written disabled and kept out of
+# plugins.allow, whatever was approved: openclaw-meetings-off.yml removed the plugin.
 - name: Meetings | initialize disabled config and reserve the guest profile
   ansible.builtin.command:
-    argv: [/usr/bin/python3, /opt/controlclaw/meeting-config.py, "{{ controlclaw_home }}/.openclaw/openclaw.json"]
+    argv: "{{ [ '/usr/bin/python3', '/opt/controlclaw/meeting-config.py', controlclaw_home + '/.openclaw/openclaw.json' ] + ([] if openclaw_meetings_enabled | bool else ['--off']) }}"
   become: true
   become_user: "{{ controlclaw_user }}"
   register: meeting_configured
