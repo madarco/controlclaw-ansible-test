@@ -66,3 +66,27 @@
     - /opt/controlclaw/meeting-runtime-patch.py
     - /opt/controlclaw/meeting-install-check.mjs
     - /opt/controlclaw/google-meet.tgz
+
+# OpenClaw 2026.12.6 installs an official plugin the config enables and the box lacks when the
+# gateway starts, and the migration below starts it for its /readyz check: the Meet entry is written
+# disabled and google-meet denied now, not only at the end of the play (meeting-config.py --off).
+- name: Meetings off | look for the OpenClaw config
+  ansible.builtin.stat:
+    path: "{{ controlclaw_home }}/.openclaw/openclaw.json"
+  register: meeting_off_config
+
+- name: Meetings off | install the meeting config helper
+  ansible.builtin.copy:
+    src: meeting-config.py
+    dest: /opt/controlclaw/meeting-config.py
+    mode: '0755'
+  when: meeting_off_config.stat.exists
+
+- name: Meetings off | deny the Meet plugin in the config
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, /opt/controlclaw/meeting-config.py, "{{ controlclaw_home }}/.openclaw/openclaw.json", --off]
+  become: true
+  become_user: "{{ controlclaw_user }}"
+  register: meeting_off_configured
+  changed_when: "'changed' in meeting_off_configured.stdout"
+  when: meeting_off_config.stat.exists
