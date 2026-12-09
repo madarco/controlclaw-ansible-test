@@ -177,7 +177,8 @@
     mode: '0755'
 
 # The resolver tries each newer OpenClaw patch with this file before installing it (T-openclaw-
-# autopatch), so it is put in place here, before openclaw-meetings.yml copies it again.
+# autopatch), so it is put in place here, before openclaw-meetings.yml copies it again. With meetings
+# off there is no Meet patch to try, and openclaw-meetings.yml removes the file.
 - name: Install the Meet patch helper the resolver checks candidates with
   ansible.builtin.copy:
     src: meeting-runtime-patch.py
@@ -185,6 +186,7 @@
     owner: root
     group: root
     mode: '0755'
+  when: openclaw_meetings_enabled | bool
 
 # Only a patch the Meet step below knows is installed: one it would refuse is skipped, and named in
 # the state file the health check reads ("a newer OpenClaw patch is waiting for review"). The nightly
@@ -199,7 +201,7 @@
       - "{{ openclaw_installed_semver }}"
       - "{{ 'true' if openclaw_auto_patch | default(true) | bool else 'false' }}"
       - /opt/controlclaw/openclaw-pinned.tgz
-      - /opt/controlclaw/meeting-runtime-patch.py
+      - "{{ '/opt/controlclaw/meeting-runtime-patch.py' if openclaw_meetings_enabled | bool else '' }}"
       - /var/lib/controlclaw/openclaw-patch.json
       - "{{ openclaw_floor.stdout | default('') | trim }}"
   register: openclaw_patch

@@ -234,65 +234,141 @@
     XDG_RUNTIME_DIR: "/run/user/{{ meeting_user_uid.stdout }}"
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ meeting_user_uid.stdout }}/bus"
 
-- name: Meetings | install the pinned provenance check
-  ansible.builtin.copy:
-    src: meeting-install-check.mjs
-    dest: /opt/controlclaw/meeting-install-check.mjs
-    mode: '0644'
+# The official Meet plugin, verified and patched. Only with meetings on: the patch knows one
+# OpenClaw and Meet release (openclaw_meetings_enabled in defaults/main.yml).
+- name: Meetings | the official Meet plugin, patched
+  when: openclaw_meetings_enabled | bool
+  block:
+    - name: Meetings | install the pinned provenance check
+      ansible.builtin.copy:
+        src: meeting-install-check.mjs
+        dest: /opt/controlclaw/meeting-install-check.mjs
+        mode: '0644'
 
-- name: Meetings | check the official package provenance and integrity
-  ansible.builtin.command:
-    argv: [/usr/bin/node, /opt/controlclaw/meeting-install-check.mjs, "{{ openclaw_meet_version }}", "{{ openclaw_meet_sha512 }}"]
-    chdir: "{{ controlclaw_home }}"
-  become: true
-  become_user: "{{ controlclaw_user }}"
-  environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
-  register: meeting_installed
-  changed_when: false
+    - name: Meetings | check the official package provenance and integrity
+      ansible.builtin.command:
+        argv: [/usr/bin/node, /opt/controlclaw/meeting-install-check.mjs, "{{ openclaw_meet_version }}", "{{ openclaw_meet_sha512 }}"]
+        chdir: "{{ controlclaw_home }}"
+      become: true
+      become_user: "{{ controlclaw_user }}"
+      environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
+      register: meeting_installed
+      changed_when: false
 
-- name: Meetings | determine whether the pinned official install is needed
-  ansible.builtin.set_fact:
-    meeting_install_needed: "{{ not (meeting_installed.stdout | from_json).ok }}"
+    - name: Meetings | determine whether the pinned official install is needed
+      ansible.builtin.set_fact:
+        meeting_install_needed: "{{ not (meeting_installed.stdout | from_json).ok }}"
 
-- name: Meetings | download the verified Meet package
-  ansible.builtin.get_url:
-    url: "https://registry.npmjs.org/@openclaw/google-meet/-/google-meet-{{ openclaw_meet_version }}.tgz"
-    dest: /opt/controlclaw/google-meet.tgz
-    checksum: "sha512:{{ openclaw_meet_sha512 }}"
-    mode: '0644'
-  when: meeting_install_needed | bool
+    - name: Meetings | download the verified Meet package
+      ansible.builtin.get_url:
+        url: "https://registry.npmjs.org/@openclaw/google-meet/-/google-meet-{{ openclaw_meet_version }}.tgz"
+        dest: /opt/controlclaw/google-meet.tgz
+        checksum: "sha512:{{ openclaw_meet_sha512 }}"
+        mode: '0644'
+      when: meeting_install_needed | bool
 
-# Only when the plugin is installed: this used to run on every Update, and with any later task
-# failing, the play ended before the handler that starts the gateway again (T-openclaw-autopatch).
-- name: Meetings | stop the gateway before installing a disabled plugin
-  ansible.builtin.systemd:
-    name: openclaw
-    state: stopped
-  when: meeting_install_needed | bool
-  failed_when: false
+    # Only when the plugin is installed: this used to run on every Update, and with any later task
+    # failing, the play ended before the handler that starts the gateway again (T-openclaw-autopatch).
+    - name: Meetings | stop the gateway before installing a disabled plugin
+      ansible.builtin.systemd:
+        name: openclaw
+        state: stopped
+      when: meeting_install_needed | bool
+      failed_when: false
 
-# `npm:`: from OpenClaw 2026.11.5 an `@openclaw/` spec without it comes from ClawHub, and `--pin`
-# refuses that ("only supported with npm registry installs"). The record keeps the spec without it.
-- name: Meetings | install the pinned official package
-  ansible.builtin.command:
-    argv: [/usr/bin/openclaw, plugins, install, "npm:@openclaw/google-meet@{{ openclaw_meet_version }}", --force, --pin, --no-enable, --accept-capabilities]
-    chdir: "{{ controlclaw_home }}"
-  become: true
-  become_user: "{{ controlclaw_user }}"
-  environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
-  when: meeting_install_needed | bool
-  notify: restart openclaw
+    # `npm:`: from OpenClaw 2026.11.5 an `@openclaw/` spec without it comes from ClawHub, and `--pin`
+    # refuses that ("only supported with npm registry installs"). The record keeps the spec without it.
+    - name: Meetings | install the pinned official package
+      ansible.builtin.command:
+        argv: [/usr/bin/openclaw, plugins, install, "npm:@openclaw/google-meet@{{ openclaw_meet_version }}", --force, --pin, --no-enable, --accept-capabilities]
+        chdir: "{{ controlclaw_home }}"
+      become: true
+      become_user: "{{ controlclaw_user }}"
+      environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
+      when: meeting_install_needed | bool
+      notify: restart openclaw
 
-- name: Meetings | verify the installed official package before activation
-  ansible.builtin.command:
-    argv: [/usr/bin/node, /opt/controlclaw/meeting-install-check.mjs, "{{ openclaw_meet_version }}", "{{ openclaw_meet_sha512 }}"]
-    chdir: "{{ controlclaw_home }}"
-  become: true
-  become_user: "{{ controlclaw_user }}"
-  environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
-  register: meeting_verified
-  changed_when: false
-  failed_when: not (meeting_verified.stdout | from_json).ok
+    - name: Meetings | verify the installed official package before activation
+      ansible.builtin.command:
+        argv: [/usr/bin/node, /opt/controlclaw/meeting-install-check.mjs, "{{ openclaw_meet_version }}", "{{ openclaw_meet_sha512 }}"]
+        chdir: "{{ controlclaw_home }}"
+      become: true
+      become_user: "{{ controlclaw_user }}"
+      environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
+      register: meeting_verified
+      changed_when: false
+      failed_when: not (meeting_verified.stdout | from_json).ok
+
+    - name: Meetings | install the reviewed compatibility patch helper
+      ansible.builtin.copy:
+        src: meeting-runtime-patch.py
+        dest: /opt/controlclaw/meeting-runtime-patch.py
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Meetings | bind native capture to the reserved guest browser and private notes
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /opt/controlclaw/meeting-runtime-patch.py, /usr/lib/node_modules/openclaw, "{{ (meeting_verified.stdout | from_json).installPath }}"]
+      register: meeting_patched
+      changed_when: "'changed' in meeting_patched.stdout"
+      notify: restart openclaw
+
+# Meetings off: no Meet plugin runs on an OpenClaw the Meet patch does not know. One installed by an
+# earlier release is removed with the gateway stopped (it would load unpatched: the agent's everyday
+# browser profile and full tools in a meeting), and the patch helper goes, so the health check reports
+# the plugin as not installed. The meeting settings the vm-agent writes for it stay as ignored entries.
+- name: Meetings | off
+  when: not (openclaw_meetings_enabled | bool)
+  block:
+    - name: Meetings | find an installed Meet plugin
+      ansible.builtin.find:
+        paths:
+          - "{{ controlclaw_home }}/.openclaw/npm/projects"
+          - "{{ controlclaw_home }}/.openclaw/extensions"
+        patterns: [google-meet]
+        file_type: directory
+        recurse: true
+        depth: 4
+      register: meeting_plugin_dirs
+
+    - name: Meetings | stop the gateway before removing the Meet plugin
+      ansible.builtin.systemd:
+        name: openclaw
+        state: stopped
+      when: meeting_plugin_dirs.files | length > 0
+      failed_when: false
+
+    - name: Meetings | remove the Meet plugin
+      ansible.builtin.command:
+        argv: [/usr/bin/openclaw, plugins, uninstall, google-meet, --force]
+        chdir: "{{ controlclaw_home }}"
+      become: true
+      become_user: "{{ controlclaw_user }}"
+      environment: "{{ controlclaw_node_env | combine({'HOME': controlclaw_home}) }}"
+      when: meeting_plugin_dirs.files | length > 0
+      notify: restart openclaw
+
+    - name: Meetings | check that no Meet plugin is left
+      ansible.builtin.find:
+        paths:
+          - "{{ controlclaw_home }}/.openclaw/npm/projects"
+          - "{{ controlclaw_home }}/.openclaw/extensions"
+        patterns: [google-meet]
+        file_type: directory
+        recurse: true
+        depth: 4
+      register: meeting_plugin_left
+      when: meeting_plugin_dirs.files | length > 0
+      failed_when: meeting_plugin_left.files | length > 0
+
+    - name: Meetings | remove the Meet patch helper and the downloaded package
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /opt/controlclaw/meeting-runtime-patch.py
+        - /opt/controlclaw/google-meet.tgz
 
 - name: Meetings | install the browser reservation hook
   ansible.builtin.copy:
@@ -301,21 +377,6 @@
     owner: root
     group: root
     mode: '0755'
-  notify: restart openclaw
-
-- name: Meetings | install the reviewed compatibility patch helper
-  ansible.builtin.copy:
-    src: meeting-runtime-patch.py
-    dest: /opt/controlclaw/meeting-runtime-patch.py
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Meetings | bind native capture to the reserved guest browser and private notes
-  ansible.builtin.command:
-    argv: [/usr/bin/python3, /opt/controlclaw/meeting-runtime-patch.py, /usr/lib/node_modules/openclaw, "{{ (meeting_verified.stdout | from_json).installPath }}"]
-  register: meeting_patched
-  changed_when: "'changed' in meeting_patched.stdout"
   notify: restart openclaw
 
 - name: Meetings | initialize disabled config and reserve the guest profile

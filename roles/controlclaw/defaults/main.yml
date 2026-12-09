@@ -170,9 +170,9 @@ patchright_prefix: /usr/local/lib/controlclaw-patchright
 #
 # The version is pinned rather than tracking @latest, so two boxes built an hour apart get the same
 # plugin. Each release declares `peerDependencies.openclaw` and `pluginApi` at or above its own
-# number, so this moves with openclaw_version (2026.11.5 needs OpenClaw 2026.11.5 or newer).
+# number, so this moves with openclaw_version (2026.12.6 needs OpenClaw 2026.12.6 or newer).
 openclaw_web_search_provider: parallel-free
-openclaw_search_plugin_version: "2026.11.5"
+openclaw_search_plugin_version: "2026.12.6"
 #
 # tavily and brave are the PAID providers an organisation can switch to from the console
 # (controlclaw apps/saas/docs/features/web-search.md). The key never reaches this box — the org
@@ -578,9 +578,17 @@ agentmail_cli_arches:
     release: arm64
     sha256: 3aaaa675793c6c182ce5877205e7211ed490ec92fcfef1da8ca555dd402d4a6e
 
-# Compatible host and official Google Meet plugin, reviewed 2026-11-17. The Meet plugin declares
-# pluginApi >= its own version, so the two move together.
-openclaw_version: "2026.11.5"
+# OpenClaw for every agent box, reviewed 2026-12-09 (controlclaw docs/ops/t-ocbump-openclaw-2026-12.md).
+openclaw_version: "2026.12.6"
+
+# Google Meet is off from OpenClaw 2026.12.6: the Meet patch (meeting-runtime-patch.py) knows
+# OpenClaw and Meet 2026.11.5 only, and Meet must not run without it (the guest browser profile, the
+# read-only consult, the isolated microphone). With this off the Meet plugin is not installed, one
+# already installed is removed, and the resolver tries no Meet patch. Turning it on again needs the
+# patch rebased onto the pinned OpenClaw and openclaw_meet_version/openclaw_meet_sha512 moved with it.
+openclaw_meetings_enabled: false
+# The Google Meet plugin the patch was reviewed with. It declares pluginApi >= its own version, so it
+# moves with openclaw_version when meetings are on.
 openclaw_meet_version: "2026.11.5"
 
 # Local wake-name listening for meetings (cc-wake, controlclaw docs/plans/gpt-live-and-wake-word.md
@@ -596,7 +604,7 @@ cc_wake_vosk_wheels:
     sha256: "54efb47dd890e544e9e20f0316413acec7f8680d04ec095c6140ab4e70262704"
 cc_wake_model: vosk-model-small-en-us-0.15
 cc_wake_model_sha256: "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
-openclaw_host_sha512: "9aa3e5b062ce7bc352f3905f3f5bd65bd615c055dc86c57be504e411bc91e1cb3294e471b6cf9f99f669f7ea9b0fb68f6d740872dca3464f823cbf757c3bf104"
+openclaw_host_sha512: "cfd05574fca1d8f7cf13c35e1371bb3d51e7e5cc61d7948bd197fe1f6b7f1f5a62e1d928b00dcbaca84e8ff88c518485dea5f44cd6c070160faa5be2fede1b4b"
 openclaw_meet_sha512: "ae7fbe97cbe58e0734dd54b6cb366a7a3cb226e4849d8441d42ff9fbd519c46dd197f17250f002601dd00fb40144a4e1747f79039ef80924545246a0dbb420a5"
 
 # Agent Doctor CLI hosts, registry SHA-512 pins. Updates are manual.
